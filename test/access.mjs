@@ -426,8 +426,6 @@ test('every host argument steers callers to the name, not the opaque record id',
     import('../src/mcp/tools/exec.mjs').then((m) => m.execTools()),
     import('../src/mcp/tools/files.mjs').then((m) => m.fileTools()),
     import('../src/mcp/tools/docker.mjs').then((m) => m.dockerTools()),
-    import('../src/mcp/tools/system.mjs').then((m) => m.systemTools()),
-    import('../src/mcp/tools/tunnels.mjs').then((m) => m.tunnelTools()),
     import('../src/mcp/tools/snippets.mjs').then((m) => m.snippetTools()),
   ]);
 

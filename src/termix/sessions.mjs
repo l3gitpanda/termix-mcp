@@ -12,15 +12,15 @@ import { fileSessionId, dockerSessionId } from '../util/ids.mjs';
 
 const KIND = {
   file: {
-    connectPath: '/ssh/file_manager/ssh/connect',
-    keepalivePath: '/ssh/file_manager/ssh/keepalive',
-    disconnectPath: '/ssh/file_manager/ssh/disconnect',
+    connectPath: '/plugin-api/file-manager/connect',
+    keepalivePath: '/plugin-api/file-manager/keepalive',
+    disconnectPath: '/plugin-api/file-manager/disconnect',
     makeId: fileSessionId,
   },
   docker: {
-    connectPath: '/docker/ssh/connect',
-    keepalivePath: '/docker/ssh/keepalive',
-    disconnectPath: '/docker/ssh/disconnect',
+    connectPath: '/plugin-api/docker/ssh/connect',
+    keepalivePath: '/plugin-api/docker/ssh/keepalive',
+    disconnectPath: '/plugin-api/docker/ssh/disconnect',
     makeId: dockerSessionId,
   },
 };
@@ -129,7 +129,7 @@ export function createSessionManager({ client, config, logger, audit, wazuh }) {
       session = await connect(kind, host);
       if (kind === 'docker') {
         try {
-          await client.get(`/docker/validate/${session.sessionId}`);
+          await client.get(`/plugin-api/docker/validate/${session.sessionId}`);
         } catch (error) {
           await teardown('docker', host.id, 'docker-unavailable');
           throw new Error(`Docker is not available on ${host.name || host.ip}: ${error.message}`);

@@ -3,23 +3,52 @@
 An [MCP](https://modelcontextprotocol.io) server for
 [Termix](https://github.com/Termix-SSH/Termix), the self-hosted SSH and
 server-management platform. It gives an MCP client (Claude Code, Claude Desktop)
-the ability to list hosts, run commands, read and write files, control Docker and
-systemd, manage tunnels, and read Termix's own logs — modeled on the XPipe MCP,
-with a proper SSH session manager and full audit logging.
+the ability to list hosts, run commands, read and write files, inspect Docker
+containers, and read Termix's own logs — modeled on the XPipe MCP, with a proper
+SSH session manager and full audit logging.
+
+Requires **Termix 26.10 or later** (the plugin-based releases; tested against
+26.12.0). Every tool except the host and audit ones rides a Termix plugin, so
+the File Manager, Docker, Host Metrics, Snippets, Alerts and Session Recording
+plugins need to be installed and running for their tools to work. `npm run
+verify-live` reports which are.
+
+## Use it alongside Termix's own MCP server
+
+Termix ships an MCP server of its own in the **Operations Center** plugin. It
+serves the typed plugin actions — Docker start/stop/restart, systemd services,
+processes and pm2/supervisor apps, package updates, log search, storage health,
+tunnels, uptime — with a read/change/destructive risk on each, and runs every
+change through Termix's approval rules. termix-mcp no longer duplicates those.
+It covers what Termix's server does not: arbitrary commands, the full set of
+file operations, Docker inspect and logs, Termix's audit log, session
+transcripts with secrets scrubbed, and alerts.
+
+To add Termix's server to Claude Code:
+
+1. In Termix, turn on **Connect AI** in Operations Center's settings (admin),
+   and give your user the Operations Center `mcp` permission.
+2. Make an API key scoped `operations:read` (reads only, enforced by Termix) or
+   `operations:run` (changes wait for approval unless a rule allows them).
+3. `claude mcp add --transport http termix-actions
+   https://termix.example/plugin-api/operations-center/mcp
+   --header "Authorization: Bearer <key>"`
+
+An `operations:read` connection cannot change anything whatever the agent is
+told, which makes it the one to allow freely in auto mode.
 
 ## What it can do
 
-36 tools, grouped:
+28 tools, grouped:
 
 | Group | Tools |
 |---|---|
 | Hosts | `list_hosts`, `host_status`, `host_metrics` |
 | Command execution | `run_command` (captures output), `run_snippet` |
 | Files | `read_file`, `list_files`, `get_file_info`, `find_file`, `write_file`, `create_file`, `create_directory`, `delete_item`, `move_item`, `copy_item`, `change_permissions` |
-| Docker | `docker_containers`, `docker_container_info`, `docker_container_action` |
-| System | `list_services`, `service_action`, `list_processes`, `process_signal` |
-| Tunnels & snippets | `list_tunnels`, `tunnel_action`, `list_snippets` |
-| Termix observability | `audit_logs`, `session_logs`, `recent_activity`, `alerts` |
+| Docker | `docker_container_info` (inspect, logs, stats) |
+| Snippets | `list_snippets` |
+| Termix observability | `audit_logs`, `session_logs`, `recent_activity`, `alerts`, `alert_action` |
 | Access policy | `access_policy_schema`, `access_policy_check` |
 | Meta | `call_api`, `toggle_state`, `help` |
 
@@ -29,10 +58,15 @@ making it executable, executing it (Termix's `executeFile` returns the captured
 output), and deleting it. It therefore runs in a **non-login shell with a minimal
 environment** — set any variables you need explicitly.
 
+Every tool carries MCP annotations: read tools are marked `readOnlyHint`, so a
+client can tell them apart from writes without calling them. `toggle_state` and
+`call_api` are never marked read-only, since one opens every write and the other
+can be any request.
+
 ## Safety model
 
 - **Mutations are disabled by default.** Every tool that changes state
-  (`run_command`, `write_file`, `service_action`, `docker_container_action`, …)
+  (`run_command`, `write_file`, `delete_item`, `alert_action`, …)
   refuses until the client calls `toggle_state { enabled: true }` for the session.
   Read tools always work. This mirrors the read-only-by-default posture of the
   XPipe MCP.
@@ -46,15 +80,25 @@ environment** — set any variables you need explicitly.
 - **Secrets never leave Termix.** File-manager and Docker sessions are opened by
   host id; Termix resolves the stored SSH credentials server-side. This server
   never handles SSH passwords or keys.
-- **The `call_api` escape hatch is contained.** It reaches the ~240 endpoints
-  with no dedicated tool, but it is not a way around the rules: the blocklist is
+- **The `call_api` escape hatch is contained.** It reaches the endpoints with
+  no dedicated tool, but it is not a way around the rules: the blocklist is
   applied to any host id in the path, query, or body; non-GET counts as a
   mutation; endpoints that hand out credentials or mint access are refused
-  outright (`/host/db/host/{id}/password`, `/credentials`, `/vault`,
-  `/users/api-keys`, `/users/me/token`, host exports, `/host/quick-connect`,
-  `/guacamole`, RBAC sharing); and session-opening endpoints are refused so a
-  session can only be created through a tool that checked the blocklist first.
-  A stateful call must present a session this server opened.
+  outright (`/host/db/host/{id}/password`, `/credentials`, `/users/api-keys`,
+  `/users/me/token`, host exports, `/host/quick-connect`, RBAC sharing); and
+  session-opening endpoints are refused so a session can only be created
+  through a tool that checked the blocklist first. A stateful call must present
+  a session this server opened — every one it names, for a transfer that names
+  two.
+  Plugin routes (`/plugin-api/<id>/...`) are an **allowlist** of operations
+  plugins (`CALL_API_PLUGINS` in `src/termix/api-policy.mjs`), because plugins
+  add routes every release and a denylist is always one release behind. Left
+  out: Automations, Fleets, AI, Operations Center rollouts, Remote Desktop,
+  session sharing, sync, every sign-in, identity and credential-source plugin,
+  and the URL-fetching proxies in Homepage and Web Endpoint. Running an action
+  through core's `/operations` API is refused too: use Termix's own MCP server
+  for that, so Termix's approval rules apply. Raw session transcripts are
+  refused in favour of `session_logs`, which scrubs them.
 
 ### Per-profile access control
 
@@ -98,8 +142,9 @@ you wrote only `deny`, otherwise the dimension default (**hosts** `allowlist`,
 
 So a policy need not enumerate 34 names — miss one and the restriction has a
 hole. `@readonly` `@hosts` `@files` `@files.read` `@files.write` `@exec`
-`@docker` `@system` `@tunnels` `@snippets` `@observability` `@meta` `@policy`
-`@escape`. Run `node scripts/policy.mjs groups` to list members. An unknown
+`@docker` `@snippets` `@observability` `@meta` `@policy` `@escape`.
+`@system` and `@tunnels` still load but are empty: their tools moved to Termix's
+own MCP server. Run `node scripts/policy.mjs groups` to list members. An unknown
 group is an error, never a silently empty rule, and the test suite asserts the
 groups still match the real tool set.
 

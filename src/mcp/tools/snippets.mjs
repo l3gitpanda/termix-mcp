@@ -12,8 +12,8 @@ export function snippetTools() {
       hostArg: null,
       inputSchema: { id: z.number().optional().describe('Snippet id to fetch in full') },
       handler: (args, ctx) => (args.id !== undefined
-        ? ctx.client.get(`/snippets/${args.id}`)
-        : ctx.client.get('/snippets')),
+        ? ctx.client.get(`/plugin-api/snippets/${args.id}`)
+        : ctx.client.get('/plugin-api/snippets')),
     },
   ];
 }

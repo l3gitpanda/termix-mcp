@@ -54,17 +54,17 @@ export function startMockTermix({
         return json(res, 200, { id: 1, name: 'web', ip: '10.0.0.1', port: 22, username: 'root' });
       }
 
-      if (p === '/ssh/file_manager/ssh/connect') {
+      if (p === '/plugin-api/file-manager/connect') {
         state.sessions.add(body.sessionId);
         return json(res, 200, { status: 'success' });
       }
-      if (p === '/ssh/file_manager/ssh/keepalive') return json(res, 200, { ok: true });
-      if (p === '/ssh/file_manager/ssh/disconnect') {
+      if (p === '/plugin-api/file-manager/keepalive') return json(res, 200, { ok: true });
+      if (p === '/plugin-api/file-manager/disconnect') {
         state.sessions.delete(body.sessionId);
         return json(res, 200, { ok: true });
       }
 
-      if (p === '/ssh/file_manager/ssh/writeFile') {
+      if (p === '/plugin-api/file-manager/writeFile') {
         // Simulate Termix forgetting the session exactly once, to drive the
         // reconnect-and-retry path.
         if (dropSessionOnce && !state.dropped) {
@@ -75,10 +75,10 @@ export function startMockTermix({
         state.files.set(body.path, body.content);
         return json(res, 200, { success: true });
       }
-      if (p === '/ssh/file_manager/ssh/changePermissions') {
+      if (p === '/plugin-api/file-manager/changePermissions') {
         return json(res, 200, { success: true });
       }
-      if (p === '/ssh/file_manager/ssh/executeFile') {
+      if (p === '/plugin-api/file-manager/executeFile') {
         // Emulate the REAL Termix, which is where the exit-code bug came from:
         // it always reports exitCode 0 for the API call itself, never fills
         // `error`, merges the script's streams into `output`, and appends the
@@ -109,7 +109,7 @@ export function startMockTermix({
           timestamp: '2026-08-13T00:00:00.000Z',
         });
       }
-      if (p === '/ssh/file_manager/ssh/deleteItem') {
+      if (p === '/plugin-api/file-manager/deleteItem') {
         // Termix 2.7.0 semantics, modelled deliberately: WITHOUT `permanent`
         // the item is moved to ~/.termix-trash instead of being removed, so it
         // is still sitting on the host afterwards. Keeping it in `files` under
@@ -126,7 +126,7 @@ export function startMockTermix({
         state.files.delete(body.path);
         return json(res, 200, { success: true });
       }
-      if (p === '/ssh/file_manager/ssh/readFile') {
+      if (p === '/plugin-api/file-manager/readFile') {
         const path = url.searchParams.get('path');
         return json(res, 200, { content: state.files.get(path) ?? '', path, encoding: 'utf8' });
       }

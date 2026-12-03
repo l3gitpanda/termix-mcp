@@ -1,19 +1,18 @@
 // Thin HTTP client for the Termix backend. One origin by default; optional
-// per-service overrides for deployments that do not unify the seven backend
-// services behind nginx. Every request carries the bearer key, normalizes
-// errors, and never lets the token escape into a thrown message.
+// per-service overrides (TERMIX_URL_<SERVICE>) for deployments that put a
+// plugin's routes somewhere else. Every request carries the bearer key,
+// normalizes errors, and never lets the token escape into a thrown message.
 
-// Path-prefix -> service key. Longest-prefix wins, so /ssh/file_manager routes
-// to FILES before the bare /ssh could match anything.
+// Path-prefix -> service key. Longest-prefix wins. Since Termix 26.10.0 every
+// feature beyond hosts, credentials and sharing is a plugin served under
+// /plugin-api/<plugin id>/ on the one origin, so these only matter when an
+// override is set.
 const SERVICE_ROUTES = [
-  ['/ssh/file_manager', 'files'],
-  ['/ssh/tunnel', 'tunnels'],
-  ['/docker', 'docker'],
-  ['/host-metrics', 'stats'],
-  ['/metrics', 'stats'],
-  ['/status', 'stats'],
-  ['/uptime', 'stats'],
-  ['/serial', 'serial'],
+  ['/plugin-api/file-manager', 'files'],
+  ['/plugin-api/tunnels', 'tunnels'],
+  ['/plugin-api/docker', 'docker'],
+  ['/plugin-api/host-metrics', 'stats'],
+  ['/host/status', 'stats'],
 ];
 
 export class TermixError extends Error {
@@ -147,6 +146,25 @@ export function createClient(config, logger) {
       });
     }
 
+    // A plugin route whose plugin is missing or off. Termix's dispatcher
+    // answers both with the same generic "This feature is not available", so
+    // name the plugin and the remedy instead -- otherwise every tool that rides
+    // a plugin fails with a message that points nowhere.
+    const plugin = /^\/plugin-api\/([^/]+)/.exec(path);
+    if (plugin && (response.status === 404 || response.status === 503)
+      && parsed && typeof parsed === 'object' && parsed.error === 'This feature is not available') {
+      throw new TermixError({
+        status: response.status,
+        code: 'PLUGIN_UNAVAILABLE',
+        message: response.status === 503
+          ? `the Termix "${plugin[1]}" plugin is installed but not running; turn it on in Termix's Plugins tab`
+          : `the Termix "${plugin[1]}" plugin is not installed; install it from Termix's Plugins tab`,
+        method,
+        path,
+        body: parsed,
+      });
+    }
+
     if (!response.ok) {
       throw new TermixError({
         status: response.status,
@@ -178,7 +196,9 @@ export function createClient(config, logger) {
       try {
         return await once(method, path, opts);
       } catch (error) {
+        // A plugin that is off answers 503 too, but waiting will not turn it on.
         const retryable = error instanceof TermixError
+          && error.code !== 'PLUGIN_UNAVAILABLE'
           && (error.status === 0 || [502, 503, 504].includes(error.status));
         if (!retryable || attempt >= retries) throw error;
         const backoff = [200, 500, 1200][attempt] ?? 1200;

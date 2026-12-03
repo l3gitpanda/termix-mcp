@@ -61,7 +61,7 @@ export function fileTools() {
       },
       handler: async (args, ctx) => {
         const result = await ctx.sessions.withFileSession(ctx.host, (s) =>
-          ctx.client.get('/ssh/file_manager/ssh/readFile', { sessionId: s.sessionId, path: args.path }));
+          ctx.client.get('/plugin-api/file-manager/readFile', { sessionId: s.sessionId, path: args.path }));
 
         if (args.offset === undefined && args.limit === undefined) return result;
         if (!result || typeof result.content !== 'string' || result.encoding === 'base64') {
@@ -82,7 +82,7 @@ export function fileTools() {
       pathArgs: ['path'],
       inputSchema: { host: hostArg, path: z.string().default('.').describe('Directory path on the host') },
       handler: (args, ctx) => ctx.sessions.withFileSession(ctx.host, (s) =>
-        ctx.client.get('/ssh/file_manager/ssh/listFiles', { sessionId: s.sessionId, path: args.path })),
+        ctx.client.get('/plugin-api/file-manager/listFiles', { sessionId: s.sessionId, path: args.path })),
     },
     {
       name: 'get_file_info',
@@ -98,7 +98,7 @@ export function fileTools() {
         const target = args.path.replace(/\/+$/, '') || '/';
         const parent = path.posix.dirname(target);
         const base = path.posix.basename(target);
-        const listing = await ctx.client.get('/ssh/file_manager/ssh/listFiles', {
+        const listing = await ctx.client.get('/plugin-api/file-manager/listFiles', {
           sessionId: s.sessionId,
           path: parent,
         });
@@ -151,7 +151,7 @@ export function fileTools() {
       pathArgs: ['path'],
       inputSchema: { host: hostArg, path: z.string(), content: z.string() },
       handler: (args, ctx) => ctx.sessions.withFileSession(ctx.host, (s) =>
-        ctx.client.post('/ssh/file_manager/ssh/writeFile', {
+        ctx.client.post('/plugin-api/file-manager/writeFile', {
           sessionId: s.sessionId, path: args.path, content: args.content,
         })),
     },
@@ -168,7 +168,7 @@ export function fileTools() {
         fileName: z.string().describe('Name of the new file'),
       },
       handler: (args, ctx) => ctx.sessions.withFileSession(ctx.host, (s) =>
-        ctx.client.post('/ssh/file_manager/ssh/createFile', {
+        ctx.client.post('/plugin-api/file-manager/createFile', {
           sessionId: s.sessionId, path: args.path, fileName: args.fileName,
         })),
     },
@@ -185,7 +185,7 @@ export function fileTools() {
         folderName: z.string().describe('Name of the new folder'),
       },
       handler: (args, ctx) => ctx.sessions.withFileSession(ctx.host, (s) =>
-        ctx.client.post('/ssh/file_manager/ssh/createFolder', {
+        ctx.client.post('/plugin-api/file-manager/createFolder', {
           sessionId: s.sessionId, path: args.path, folderName: args.folderName,
         })),
     },
@@ -220,7 +220,7 @@ export function fileTools() {
         ),
       },
       handler: (args, ctx) => ctx.sessions.withFileSession(ctx.host, (s) =>
-        ctx.client.del('/ssh/file_manager/ssh/deleteItem', {
+        ctx.client.del('/plugin-api/file-manager/deleteItem', {
           sessionId: s.sessionId,
           path: args.path,
           isDirectory: args.isDirectory,
@@ -236,7 +236,7 @@ export function fileTools() {
       pathArgs: ['oldPath', 'newPath'],
       inputSchema: { host: hostArg, oldPath: z.string(), newPath: z.string() },
       handler: (args, ctx) => ctx.sessions.withFileSession(ctx.host, (s) =>
-        ctx.client.put('/ssh/file_manager/ssh/moveItem', {
+        ctx.client.put('/plugin-api/file-manager/moveItem', {
           sessionId: s.sessionId, oldPath: args.oldPath, newPath: args.newPath,
         })),
     },
@@ -257,7 +257,7 @@ export function fileTools() {
         targetDir: z.string().describe('Directory to copy into'),
       },
       handler: (args, ctx) => ctx.sessions.withFileSession(ctx.host, (s) =>
-        ctx.client.post('/ssh/file_manager/ssh/copyItem', {
+        ctx.client.post('/plugin-api/file-manager/copyItem', {
           sessionId: s.sessionId, sourcePath: args.sourcePath, targetDir: args.targetDir, hostId: ctx.host.id,
         })),
     },
@@ -274,7 +274,7 @@ export function fileTools() {
         permissions: z.string().regex(/^[0-7]{3,4}$/).describe('Octal mode, e.g. 644'),
       },
       handler: (args, ctx) => ctx.sessions.withFileSession(ctx.host, (s) =>
-        ctx.client.post('/ssh/file_manager/ssh/changePermissions', {
+        ctx.client.post('/plugin-api/file-manager/changePermissions', {
           sessionId: s.sessionId, path: args.path, permissions: args.permissions,
         })),
     },

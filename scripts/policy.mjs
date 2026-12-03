@@ -75,7 +75,7 @@ const TEMPLATE = {
       tokenEnv: 'MCP_TOKEN_OPS',
       hosts: ['app-main', 'web-proxy'],
       mutations: 'allow',
-      tools: { mode: 'blocklist', deny: ['process_signal'] },
+      tools: { mode: 'blocklist', deny: ['delete_item'] },
     },
   },
 };

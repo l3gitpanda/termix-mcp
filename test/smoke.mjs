@@ -1,3 +1,4 @@
+import http from 'node:http';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -18,7 +19,7 @@ import { loadConfig } from '../src/config.mjs';
 import { extractRelease, listVersions, buildReleaseBody } from '../src/changelog.mjs';
 import { buildWrappedScript, parseWrappedOutput } from '../src/mcp/tools/exec.mjs';
 import {
-  canonicalizePath, checkForbidden, extractHostIds, extractSessionId,
+  canonicalizePath, checkForbidden, extractHostIds, extractSessionId, extractSessionIds,
 } from '../src/termix/api-policy.mjs';
 
 const silentLog = { info() {}, warn() {}, debug() {}, error() {} };
@@ -191,7 +192,7 @@ test('client routes file-manager paths to the FILES override when set', () => {
     { baseUrl: 'http://base', serviceUrls: { files: 'http://files' }, apiKey: 'k', timeoutMs: 1, retry: 0 },
     silentLog,
   );
-  assert.equal(client.urlFor('/ssh/file_manager/ssh/readFile'), 'http://files/ssh/file_manager/ssh/readFile');
+  assert.equal(client.urlFor('/plugin-api/file-manager/readFile'), 'http://files/plugin-api/file-manager/readFile');
   assert.equal(client.urlFor('/host/db/host'), 'http://base/host/db/host');
 });
 
@@ -410,9 +411,9 @@ test('call_api policy forbids credential, api-key, export and session-opening pa
     '/users/me/token',
     '/host/quick-connect',
     '/host/enroll',
-    '/ssh/file_manager/ssh/connect',
-    '/docker/ssh/connect',
-    '/ssh/file_manager/sudo-password',
+    '/plugin-api/file-manager/connect',
+    '/plugin-api/docker/ssh/connect',
+    '/plugin-api/file-manager/sudo-password',
     '/guacamole/token',
     '/rbac/host/4/share',
     // Termix 2.7.0 remote-execution surfaces.
@@ -424,14 +425,42 @@ test('call_api policy forbids credential, api-key, export and session-opening pa
     '/ai/chat/stream',
     '/ai/proposals/9/apply',
     '/ai/providers',
+    // Termix 26.10+: the same surfaces as plugins, which the 2.7.0-era rules
+    // above no longer matched.
+    '/plugin-api/automations/7/run',
+    '/plugin-api/fleets/2/execute',
+    '/plugin-api/ai/chat/stream',
+    '/plugin-api/operations-center/rollouts',
+    '/plugin-api/remote-desktop/token',
+    '/plugin-api/session-sharing/share',
+    '/plugin-api/file-manager/connect-totp',
+    '/plugin-api/file-manager/connect-browser-sign-in',
+    '/plugin-api/file-manager/sftp/connect',
+    '/plugin-api/file-manager/local/list',
+    '/plugin-api/docker/ssh/connect-totp',
+    '/plugin-api/session-recording/12/content',
+    '/plugin-api/operations-center/mcp',
+    '/plugin-api/homepage/proxy',
+    '/plugin-api/some-new-plugin/run-everywhere',
+    '/plugin-api',
   ];
   for (const path of mustRefuse) {
     assert.ok(checkForbidden(path), `${path} must be refused by call_api`);
   }
   // Ordinary endpoints stay reachable, or the escape hatch is useless.
-  for (const path of ['/users/me', '/snippets', '/audit-logs', '/uptime', '/ssh/file_manager/ssh/readFile']) {
+  const mayCall = [
+    '/users/me', '/plugin-api/snippets', '/audit-logs', '/dashboard/uptime',
+    '/plugin-api/file-manager/readFile', '/plugin-api/docker/stacks/s1',
+    '/plugin-api/service-manager/4/journal', '/plugin-api/log-search/search',
+    '/plugin-api/session-recording/12', '/operations/catalog',
+  ];
+  for (const path of mayCall) {
     assert.equal(checkForbidden(path), null, `${path} should remain callable`);
   }
+  // Running an action through core's Operations API is a write; reading the
+  // catalog is not.
+  assert.ok(checkForbidden('/operations/docker.restart-container/run', 'POST'));
+  assert.equal(checkForbidden('/operations/runs', 'GET'), null);
 });
 
 test('call_api denylist survives case, slash and percent-encoding tricks', () => {
@@ -447,7 +476,9 @@ test('call_api denylist survives case, slash and percent-encoding tricks', () =>
     '/users/../host/db/host/1/password',
     '/Users/API-Keys',
     '/Host/Quick-Connect',
-    '/SSH/file_manager/ssh/connect',
+    '/Plugin-API/File-Manager/Connect',
+    '/plugin-api//automations/1/run',
+    '/plugin-api/%61utomations/1/run',
   ];
   for (const path of evasions) {
     assert.ok(checkForbidden(path), `${path} must still be refused`);
@@ -510,8 +541,8 @@ test('the credential denylist matches a sensitive segment under any prefix', () 
   assert.ok(checkForbidden('/api/v2/vault/x'), 'nested vault refused');
   assert.ok(checkForbidden('/%63redentials'), 'percent-encoded refused');
   // Ordinary routes are unaffected.
-  assert.equal(checkForbidden('/status/12'), null);
-  assert.equal(checkForbidden('/ssh/file_manager/ssh/readFile'), null);
+  assert.equal(checkForbidden('/host/status/12'), null);
+  assert.equal(checkForbidden('/plugin-api/file-manager/readFile'), null);
 });
 
 test('a host id anywhere in the path is checked, not only on known routes', () => {
@@ -521,7 +552,7 @@ test('a host id anywhere in the path is checked, not only on known routes', () =
   assert.deepEqual(extractHostIds('/probe/route/117', null, null), ['117']);
   assert.deepEqual(extractHostIds('/ssh/db/host/117', null, null), ['117']);
   // Known shapes still work, and a path with no numeric segment finds nothing.
-  assert.deepEqual(extractHostIds('/status/12', null, null), ['12']);
+  assert.deepEqual(extractHostIds('/host/status/12', null, null), ['12']);
   assert.deepEqual(extractHostIds('/users/me', null, null), []);
 });
 
@@ -539,14 +570,20 @@ test('call_api policy finds host ids in paths, bodies and queries', () => {
   assert.deepEqual(extractHostIds('/ssh/tunnel/connect', null, { sourceHostId: 3 }), ['3']);
   assert.deepEqual(extractHostIds('/whatever', { hostId: 4 }, null), ['4']);
   assert.deepEqual(extractHostIds('/host/bulk-update', null, { hostIds: [1, 2] }), ['1', '2']);
-  assert.deepEqual(extractHostIds('/uptime', null, null), []);
+  assert.deepEqual(extractHostIds('/dashboard/uptime', null, null), []);
 });
 
 test('call_api policy extracts session ids only on session-scoped paths', () => {
-  assert.equal(extractSessionId('/ssh/file_manager/ssh/readFile', { sessionId: 's1' }, null), 's1');
-  assert.equal(extractSessionId('/docker/containers/s2', null, null), 's2');
-  assert.equal(extractSessionId('/ssh/file_manager/ssh/writeFile', null, { sessionId: 's3' }), 's3');
-  assert.equal(extractSessionId('/snippets', { sessionId: 's4' }, null), null, 'not session-scoped');
+  assert.equal(extractSessionId('/plugin-api/file-manager/readFile', { sessionId: 's1' }, null), 's1');
+  assert.equal(extractSessionId('/plugin-api/docker/containers/s2', null, null), 's2');
+  assert.equal(extractSessionId('/plugin-api/file-manager/writeFile', null, { sessionId: 's3' }), 's3');
+  assert.equal(extractSessionId('/plugin-api/snippets', { sessionId: 's4' }, null), null, 'not session-scoped');
+  assert.equal(extractSessionId('/plugin-api/docker/stacks/s5/web', null, null), 's5');
+  // A transfer names two sessions; both must be checked.
+  assert.deepEqual(
+    extractSessionIds('/plugin-api/file-manager/transferToHost', null, { sourceSessionId: 'a', destSessionId: 'b' }),
+    ['a', 'b'],
+  );
 });
 
 // --- output capping -------------------------------------------------------
@@ -1093,8 +1130,8 @@ test('session_logs cannot walk out of its endpoint with a crafted id', async () 
     // Resolve it the way fetch will, which is where the bug actually bit.
     const resolved = new URL(`http://x${asked_path}`);
     assert.ok(
-      resolved.pathname.startsWith('/session_logs/'),
-      `${asked_path} resolved to ${resolved.pathname}, outside /session_logs/`,
+      resolved.pathname.startsWith('/plugin-api/session-recording/'),
+      `${asked_path} resolved to ${resolved.pathname}, outside /plugin-api/session-recording/`,
     );
     assert.equal(resolved.search, '', `${asked_path} opened a query string`);
   }
@@ -1306,4 +1343,43 @@ test('a stdio call records a null peer rather than inventing one', async () => {
   });
   await handler({ host: 'web' });
   assert.equal(records.at(-1).peer, null);
+});
+
+// --- MCP annotations ------------------------------------------------------
+// A client that auto-allows read-only tools must never auto-allow the switch
+// that turns writes on, nor the raw API passthrough.
+test('read-only hints follow mutating, and never cover toggle_state or call_api', async () => {
+  const { annotationsFor } = await import('../src/mcp/gate.mjs');
+  assert.equal(annotationsFor('read_file', false).readOnlyHint, true);
+  assert.equal(annotationsFor('run_command', true).readOnlyHint, false);
+  assert.equal(annotationsFor('toggle_state', false).readOnlyHint, false);
+  assert.equal(annotationsFor('call_api', () => true).readOnlyHint, false);
+  assert.equal(annotationsFor('run_command', true).destructiveHint, true);
+});
+
+test('a missing or stopped plugin is named, and a stopped one is not retried', async () => {
+  let hits = 0;
+  const server = http.createServer((req, res) => {
+    hits += 1;
+    const status = req.url.startsWith('/plugin-api/docker') ? 503 : 404;
+    res.writeHead(status, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ error: 'This feature is not available' }));
+  });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  const { port } = server.address();
+  try {
+    const client = createClient(
+      { baseUrl: `http://127.0.0.1:${port}`, serviceUrls: {}, apiKey: 'k', timeoutMs: 1000, retry: 2 },
+      silentLog,
+    );
+    await assert.rejects(() => client.get('/plugin-api/docker/summary'), (error) => {
+      assert.equal(error.code, 'PLUGIN_UNAVAILABLE');
+      assert.match(error.message, /"docker" plugin is installed but not running/);
+      return true;
+    });
+    assert.equal(hits, 1, 'a stopped plugin is not retried');
+    await assert.rejects(() => client.get('/plugin-api/alerts/items'), /"alerts" plugin is not installed/);
+  } finally {
+    await new Promise((r) => server.close(r));
+  }
 });
