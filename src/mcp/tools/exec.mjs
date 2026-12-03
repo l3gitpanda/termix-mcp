@@ -127,14 +127,14 @@ export async function runScript(ctx, host, script) {
     // the one that actually ran against the host.
     ctx.noteSession?.('file', sessionId);
     try {
-      await client.post('/ssh/file_manager/ssh/writeFile', {
+      await client.post('/plugin-api/file-manager/writeFile', {
         sessionId,
         path: remotePath,
         content: body,
       });
       // 700, not 755: the script body is the command, which may carry a secret,
       // and /tmp is world-readable. executeFile only needs the owner's x bit.
-      await client.post('/ssh/file_manager/ssh/changePermissions', {
+      await client.post('/plugin-api/file-manager/changePermissions', {
         sessionId,
         path: remotePath,
         permissions: '700',
@@ -142,7 +142,7 @@ export async function runScript(ctx, host, script) {
       // The only call in the server that gets the long timeout: this one waits
       // on the command itself, while writeFile and changePermissions above are
       // ordinary metadata round trips.
-      const result = await client.post('/ssh/file_manager/ssh/executeFile', {
+      const result = await client.post('/plugin-api/file-manager/executeFile', {
         sessionId,
         filePath: remotePath,
       }, { timeoutMs: config.execTimeoutMs });
@@ -180,7 +180,7 @@ export async function runScript(ctx, host, script) {
       // and ignores the field.
       await Promise.allSettled(
         [remotePath, outPath, errPath].map((p) => client
-          .del('/ssh/file_manager/ssh/deleteItem', {
+          .del('/plugin-api/file-manager/deleteItem', {
             sessionId, path: p, isDirectory: false, permanent: true,
           })
           .catch((error) => {
@@ -216,20 +216,26 @@ export function execTools() {
       name: 'run_snippet',
       title: 'Run a saved snippet',
       description:
-        'Execute a saved Termix snippet on a host. Fire-and-forget: Termix runs the snippet in a '
-        + 'terminal session and does NOT return its output. Use run_command when you need the output.',
+        'Run a saved Termix snippet on a host over SSH and return its exit code and output. '
+        + 'inputValues fills the snippet\'s $INPUT_n placeholders, keyed "INPUT_1", "INPUT_2", ...',
       mutating: true,
       hostArg: 'host',
       inputSchema: {
         host: hostArg,
         snippetId: z.number().describe('Snippet id (from list_snippets)'),
+        inputValues: z.record(z.string(), z.string()).optional()
+          .describe('Values for the snippet\'s $INPUT_n placeholders, keyed "INPUT_n"'),
       },
       handler: async (args, ctx) => {
-        await ctx.client.post('/snippets/execute', {
+        // Since the Snippets plugin (Termix 26.10+) this waits for the run and
+        // answers with success, exitCode, output and error. A nonzero exit is
+        // success:false in the body, not an HTTP error.
+        const result = await ctx.client.post('/plugin-api/snippets/execute', {
           snippetId: args.snippetId,
           hostId: ctx.host.id,
+          ...(args.inputValues ? { inputValues: args.inputValues } : {}),
         });
-        return { ok: true, note: 'snippet dispatched; Termix does not return snippet output' };
+        return { host: ctx.host.name || String(ctx.host.id), ...result };
       },
     },
   ];

@@ -363,11 +363,29 @@ export function createGate(deps) {
     // types), which is exactly what tool specs declare.
     return {
       name,
-      config: { title, description, inputSchema },
+      config: { title, description, inputSchema, annotations: annotationsFor(name, mutating) },
       handler: wrapped,
       mutating,
     };
   }
 
   return { wrap };
+}
+
+// MCP tool annotations, so a client can tell reads from writes without a
+// round trip (Claude Code, for one, shows them and can allow read-only tools
+// more freely). Hints only: the gate above is what actually refuses a write.
+//
+// toggle_state is mutating:false in the audit sense (it changes nothing on a
+// host) but it is the switch that opens every write, so it must never be
+// advertised as read-only -- a client that auto-allows read-only tools would
+// then auto-allow turning writes on. call_api's mutating is a predicate (GET
+// reads, anything else writes), so it cannot claim read-only either.
+export function annotationsFor(name, mutating) {
+  const readOnly = mutating === false && name !== 'toggle_state';
+  return {
+    readOnlyHint: readOnly,
+    destructiveHint: !readOnly,
+    openWorldHint: true,
+  };
 }

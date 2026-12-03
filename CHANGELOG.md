@@ -1,5 +1,55 @@
 # Changelog
 
+## 0.7.0
+
+Termix 26.10+ compatibility. Termix moved every feature beyond hosts,
+credentials and sharing into plugins served under `/plugin-api/<id>/`, and none
+of the official plugins keep the old addresses, so on 26.12 every tool that
+rode a plugin was failing with `NOT_AN_API_ENDPOINT`. This release follows the
+new addresses, and hands the typed actions to Termix's own MCP server.
+
+### Security
+- **`call_api`'s rules had gone stale, and are rebuilt.** They matched 2.7.0
+  paths, so on 26.x the session-opening endpoints, the session-ownership check
+  and the `/automations`, `/fleet` and `/ai` refusals no longer applied at the
+  new addresses. `/plugin-api/file-manager/connect` takes a raw ip/port, so a
+  call with no host id could open a session the blocklist never saw. Plugin
+  routes are now an allowlist (`CALL_API_PLUGINS`): a plugin not named is
+  refused, so a new one with a run-everywhere route is closed until someone
+  opens it. Also refused: the file manager's `local/*` routes on the Termix
+  machine itself, raw session transcripts, any plugin's own `/mcp` endpoint,
+  and writes to core's `/operations` API. Every session id a request names is
+  checked, not only `sessionId` (file transfers carry two).
+
+### Changed
+- File, `run_command`, Docker, host metrics, snippets, host status, uptime and
+  recent-activity calls use the 26.x addresses. Request and response shapes are
+  unchanged, including `executeFile` and the `permanent` delete flag.
+- `run_snippet` now returns the snippet's exit code and output, which the
+  Snippets plugin answers with, and takes `inputValues` for `$INPUT_n`.
+- `alerts` reads the Alerts plugin: filters for unread, severity and source,
+  and paging. `alert_action` is now `read`, `unread` or `delete` on a list of
+  ids, since the plugin replaced dismiss/undismiss.
+- `session_logs` reads the Session Recording plugin, with `scope: "all"` for
+  auditors. Content is still scrubbed; Termix audits each read too.
+- `host_metrics` history ranges add `6h` and `30d`.
+- A missing or stopped plugin is named in the error ("the Termix \"docker\"
+  plugin is installed but not running") instead of a generic failure, and a
+  stopped plugin's 503 is not retried.
+- `verify-live` checks each plugin the tools need.
+
+### Added
+- MCP tool annotations: read tools are `readOnlyHint`. `toggle_state` and
+  `call_api` never are.
+
+### Removed
+- `docker_containers`, `docker_container_action`, `list_services`,
+  `service_action`, `list_processes`, `process_signal`, `list_tunnels` and
+  `tunnel_action`. Termix's own MCP server (Operations Center plugin) offers
+  all of them as typed actions under Termix's approval rules; see the README.
+  The `@system` and `@tunnels` policy groups still load, empty, so existing
+  policy files keep working.
+
 ## 0.6.0
 
 The two timeouts that had to be tuned against each other are now independent:

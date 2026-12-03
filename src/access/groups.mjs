@@ -25,9 +25,12 @@ export const TOOL_GROUPS = {
   // because it is implemented over the command-execution path.
   '@exec': ['run_command', 'run_snippet', 'find_file'],
 
-  '@docker': ['docker_containers', 'docker_container_info', 'docker_container_action'],
-  '@system': ['list_services', 'service_action', 'list_processes', 'process_signal'],
-  '@tunnels': ['list_tunnels', 'tunnel_action'],
+  '@docker': ['docker_container_info'],
+  // Kept, empty, so an existing policy that names them still loads: an unknown
+  // group is a hard error. Their tools moved to Termix's own MCP server
+  // (Operations Center), which applies Termix's approval rules to them.
+  '@system': [],
+  '@tunnels': [],
   '@snippets': ['list_snippets', 'run_snippet'],
   '@observability': ['audit_logs', 'session_logs', 'recent_activity', 'alerts', 'alert_action'],
   '@meta': ['help', 'toggle_state', 'call_api'],
@@ -40,9 +43,8 @@ export const TOOL_GROUPS = {
   '@readonly': [
     'list_hosts', 'host_status', 'host_metrics',
     'read_file', 'list_files', 'get_file_info',
-    'docker_containers', 'docker_container_info',
-    'list_services', 'list_processes',
-    'list_tunnels', 'list_snippets',
+    'docker_container_info',
+    'list_snippets',
     'audit_logs', 'session_logs', 'recent_activity', 'alerts',
     'help', 'toggle_state',
     'access_policy_schema', 'access_policy_check',

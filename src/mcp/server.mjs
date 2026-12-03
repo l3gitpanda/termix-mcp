@@ -14,15 +14,13 @@ import { hostTools } from './tools/hosts.mjs';
 import { execTools } from './tools/exec.mjs';
 import { fileTools } from './tools/files.mjs';
 import { dockerTools } from './tools/docker.mjs';
-import { systemTools } from './tools/system.mjs';
-import { tunnelTools } from './tools/tunnels.mjs';
 import { snippetTools } from './tools/snippets.mjs';
 import { observabilityTools } from './tools/observability.mjs';
 import { policyTools } from './tools/policy.mjs';
 import { metaTools } from './tools/meta.mjs';
 
 // Build a fully wired MCP server plus the shared runtime pieces. Both transports
-// call this, so stdio and HTTP register exactly the same 24 tools with the same
+// call this, so stdio and HTTP register exactly the same tools with the same
 // safety and audit behaviour.
 export function buildServer({
   config, logger, transport, profile = null, peer = null,
@@ -87,8 +85,6 @@ export function buildServer({
     ...execTools(),
     ...fileTools(),
     ...dockerTools(),
-    ...systemTools(),
-    ...tunnelTools(),
     ...snippetTools(),
     ...observabilityTools(),
   ];
@@ -109,7 +105,8 @@ export function buildServer({
 
   const server = new McpServer(
     { name: 'termix-mcp', version },
-    { instructions: 'Manage Termix hosts: run commands, read/write files, control Docker and systemd. '
+    { instructions: 'Manage Termix hosts: run commands, read/write files, inspect Docker containers, read Termix logs. '
+      + 'Docker, service, process, package and tunnel actions are served by Termix\'s own MCP server. '
       + 'Mutating tools are disabled until toggle_state enables them. Blocklisted hosts are refused. '
       + 'Call help for the full tool list and current state.' },
   );

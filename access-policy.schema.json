@@ -105,7 +105,7 @@
         },
         "tools": {
           "$ref": "#/$defs/ruleSet",
-          "description": "Which tools this profile may call. Patterns are tool names with '*' wildcards, or a group: @readonly, @hosts, @files, @files.read, @files.write, @exec, @docker, @system, @tunnels, @snippets, @observability, @meta, @escape. Defaults to unrestricted."
+          "description": "Which tools this profile may call. Patterns are tool names with '*' wildcards, or a group: @readonly, @hosts, @files, @files.read, @files.write, @exec, @docker, @snippets, @observability, @meta, @escape. Defaults to unrestricted."
         },
         "paths": {
           "$ref": "#/$defs/ruleSet",

@@ -183,7 +183,7 @@ export function policyTools({ catalog }) {
         }
         const probeTools = args.probeTools ?? [
           'list_hosts', 'read_file', 'write_file', 'run_command',
-          'docker_container_action', 'service_action', 'call_api',
+          'docker_container_info', 'delete_item', 'call_api',
         ];
         const probePaths = args.probePaths ?? ['/etc/shadow', '/opt', '/tmp/x'];
 

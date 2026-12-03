@@ -1,6 +1,6 @@
 {
   "name": "termix-mcp",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "description": "MCP server for Termix: SSH host management, command execution, file operations, Docker and system control, with full audit logging",
   "type": "module",
   "license": "Apache-2.0",

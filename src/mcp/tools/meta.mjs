@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import {
-  canonicalizePath, checkForbidden, extractHostIds, extractSessionId,
+  canonicalizePath, checkForbidden, extractHostIds, extractSessionIds,
 } from '../../termix/api-policy.mjs';
 
 // Server-control and escape-hatch tools. These are never host-targeted and
@@ -86,12 +86,13 @@ export function metaTools({ catalog }) {
 
         // A stateful call must use a session this server opened, so a leaked or
         // guessed session id cannot be used to reach a blocklisted host.
-        const sessionId = extractSessionId(path, args.query, args.body);
-        if (sessionId && !ctx.sessions.ownsSession(sessionId)) {
-          throw new Error(
-            `call_api refuses session "${sessionId}": this server did not open it. Use the file or docker `
-            + 'tools, which open sessions through the blocklist.',
-          );
+        for (const sessionId of extractSessionIds(path, args.query, args.body)) {
+          if (!ctx.sessions.ownsSession(sessionId)) {
+            throw new Error(
+              `call_api refuses session "${sessionId}": this server did not open it. Use the file or docker `
+              + 'tools, which open sessions through the blocklist.',
+            );
+          }
         }
 
         return ctx.client.request(args.method, path, { query: args.query, body: args.body });

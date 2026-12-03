@@ -63,22 +63,49 @@ try {
 // 3. Status map + uptime.
 console.log('\n[3] Status and uptime');
 try {
-  await client.get('/status');
-  ok('GET /status returned');
+  await client.get('/host/status');
+  ok('GET /host/status returned');
 } catch (error) {
-  bad(`GET /status failed: ${error.message}`);
+  bad(`GET /host/status failed: ${error.message}`);
 }
 try {
-  const uptime = await client.get('/uptime');
+  const uptime = await client.get('/dashboard/uptime');
   ok(`server uptime: ${uptime?.formatted ?? `${uptime?.uptimeSeconds ?? '?'}s`}`);
 } catch (error) {
-  bad(`GET /uptime failed: ${error.message}`);
+  bad(`GET /dashboard/uptime failed: ${error.message}`);
 }
 
-// 4. Command-execution probe (opt-in via --host).
+// 4. The plugins the tools ride on. Since Termix 26.10 each is a plugin under
+// /plugin-api/<id>/: 404 means not installed, 503 installed but not running.
+console.log('\n[4] Plugins');
+const PLUGIN_PROBES = [
+  ['file-manager', '/plugin-api/file-manager/activeTransfers', 'run_command, find_file and every file tool'],
+  ['docker', '/plugin-api/docker/summary', 'docker_container_info'],
+  ['host-metrics', '/plugin-api/host-metrics/metrics/summary', 'host_metrics'],
+  ['snippets', '/plugin-api/snippets', 'list_snippets, run_snippet'],
+  ['alerts', '/plugin-api/alerts/unread', 'alerts, alert_action'],
+  ['session-recording', '/plugin-api/session-recording/', 'session_logs'],
+];
+for (const [id, probe, tools] of PLUGIN_PROBES) {
+  try {
+    await client.get(probe);
+    ok(`${id} is running`);
+  } catch (error) {
+    if (error.status === 403) {
+      ok(`${id} is running (this key lacks a permission it checks: ${error.message})`);
+      continue;
+    }
+    failures += 1;
+    const why = error.status === 404 ? 'not installed'
+      : error.status === 503 ? 'installed but not running' : error.message;
+    bad(`${id}: ${why}. Affects ${tools}.`);
+  }
+}
+
+// 5. Command-execution probe (opt-in via --host).
 const target = arg('--host');
 if (target) {
-  console.log(`\n[4] Command-execution probe on host ${target}`);
+  console.log(`\n[5] Command-execution probe on host ${target}`);
   try {
     const host = await hosts.resolveAllowed(target);
     const result = await runScript({ client, sessions, config, logger }, host, 'echo termix-mcp-ok && id');
@@ -96,7 +123,7 @@ if (target) {
     bad(`exec probe failed: ${error.message}`);
   }
 } else {
-  console.log('\n[4] Command-execution probe skipped (pass --host <id|name> to run it)');
+  console.log('\n[5] Command-execution probe skipped (pass --host <id|name> to run it)');
 }
 
 await sessions.closeAll();

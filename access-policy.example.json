@@ -22,7 +22,7 @@
     "applies to this profile: \"enforce\" (default) or \"ignore\".",
     "",
     "Tool groups save enumerating names: @readonly @hosts @files @files.read",
-    "@files.write @exec @docker @system @tunnels @snippets @observability @meta",
+    "@files.write @exec @docker @snippets @observability @meta",
     "@policy @escape.  Run `node scripts/policy.mjs groups` to list members.",
     "",
     "Check a policy before trusting it:",
@@ -53,7 +53,7 @@
       "hosts": ["app-main", "10.0.0.10", "web-proxy", "dashboard", "automation"],
       "mutations": "allow",
       "$comment2": "Tools as a blocklist: everything except the sharp edges.",
-      "tools": { "mode": "blocklist", "deny": ["process_signal", "tunnel_action"] }
+      "tools": { "mode": "blocklist", "deny": ["delete_item", "change_permissions"] }
     },
 
     "appdata": {

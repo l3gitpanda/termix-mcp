@@ -54,7 +54,7 @@ test('run_command writes, chmods 755, executes, and deletes in order, capturing 
 
     const fileCalls = mock.state.calls
       .map((c) => c.path)
-      .filter((p) => p.startsWith('/ssh/file_manager/ssh/'));
+      .filter((p) => p.startsWith('/plugin-api/file-manager/'));
     const idx = (needle) => fileCalls.findIndex((p) => p.endsWith(needle));
     assert.ok(idx('writeFile') !== -1, 'writeFile happened');
     assert.ok(idx('changePermissions') > idx('writeFile'), 'chmod after write');
@@ -116,7 +116,7 @@ test('a stale session is transparently reconnected once', async () => {
     // First writeFile 400s "not connected"; the manager reconnects and retries.
     const result = await runScript(ctx, host, 'echo ok');
     assert.equal(result.exitCode, 0);
-    const connects = mock.state.calls.filter((c) => c.path === '/ssh/file_manager/ssh/connect');
+    const connects = mock.state.calls.filter((c) => c.path === '/plugin-api/file-manager/connect');
     assert.equal(connects.length, 2, 'reconnected exactly once');
   } finally {
     await ctx.sessions.closeAll();
@@ -131,7 +131,7 @@ test('session is reused across two calls to the same host', async () => {
     const host = await ctx.hosts.resolve(1);
     await runScript(ctx, host, 'echo one');
     await runScript(ctx, host, 'echo two');
-    const connects = mock.state.calls.filter((c) => c.path === '/ssh/file_manager/ssh/connect');
+    const connects = mock.state.calls.filter((c) => c.path === '/plugin-api/file-manager/connect');
     assert.equal(connects.length, 1, 'only one connect for two commands');
   } finally {
     await ctx.sessions.closeAll();

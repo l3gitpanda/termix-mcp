@@ -55,11 +55,11 @@ export function hostTools() {
       hostArgOptional: true,
       inputSchema: { host: hostArg.optional() },
       handler: async (args, ctx) => {
-        if (ctx.host) return ctx.client.get(`/status/${ctx.host.id}`);
+        if (ctx.host) return ctx.client.get(`/host/status/${ctx.host.id}`);
 
         const [statuses, uptime, known] = await Promise.all([
-          ctx.client.get('/status'),
-          ctx.client.get('/uptime').catch(() => null),
+          ctx.client.get('/host/status'),
+          ctx.client.get('/dashboard/uptime').catch(() => null),
           ctx.hosts.list().catch(() => []),
         ]);
 
@@ -104,19 +104,19 @@ export function hostTools() {
       title: 'Host metrics',
       description:
         'Get current CPU, memory, disk, and network metrics for a host, and optionally the historical series '
-        + 'over a time range (1h, 24h, 7d).',
+        + 'over a time range (1h, 6h, 24h, 7d, 30d). Needs the Host Metrics plugin.',
       mutating: false,
       hostArg: 'host',
       inputSchema: {
         host: hostArg,
         history: z.boolean().default(false).describe('Include the historical series'),
-        range: z.enum(['1h', '24h', '7d']).default('24h').describe('History range when history is true'),
+        range: z.enum(['1h', '6h', '24h', '7d', '30d']).default('24h').describe('History range when history is true'),
       },
       handler: async (args, ctx) => {
-        const current = await ctx.client.get(`/metrics/${ctx.host.id}`);
+        const current = await ctx.client.get(`/plugin-api/host-metrics/metrics/${ctx.host.id}`);
         if (!args.history) return current;
         const history = await ctx.client
-          .get(`/metrics/history/${ctx.host.id}`, { range: args.range })
+          .get(`/plugin-api/host-metrics/metrics/history/${ctx.host.id}`, { range: args.range })
           .catch((e) => ({ error: e.message }));
         return { current, history };
       },
